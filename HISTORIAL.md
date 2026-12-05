@@ -6,6 +6,28 @@ Cada versión anota qué se hizo, por qué y qué quedó pendiente. Las fechas s
 
 ---
 
+## v2.2.0 (app) · diciembre · respaldo, integridad, espectro y actualización automática
+
+- **Espectro por tercios de octava** (31,5 Hz a 16 kHz, 28 bandas, sin ponderar) guardado en cada medición y dibujado en la ficha de la página. FFT de 8192 puntos; comprobado con tonos de 125 Hz y 1 kHz (error menor a 0,1 dB en la banda del tono). Es una estimación, no un análisis IEC 61260 clase 1.
+- **Huella SHA-256** de cada medición (calculada en el celular al medir). La página y el respaldo nocturno la recalculan con la misma receta y avisan si un dato cambió después de salir del celular. La receta está en `Huella` (app), `integridad.js` (página) y `respaldo_drive.py`; las tres dan el mismo resultado (probado).
+- **Respaldo diario en el celular** (Documentos/SONOMIN, sobrevive a desinstalar la app) y botón **Guardar en Drive** (hoja de compartir de Android).
+- **Clip de audio opcional** (apagado por defecto) de unos 10 s del momento más fuerte cuando se supera 85 dB(A); texto de consentimiento en la app; se sube al bucket privado `audios` y se escucha en la ficha de la medición.
+- **Respaldo nocturno de la nube a Google Drive** (`respaldo.yml` + `respaldo_drive.py` + Apps Script `drive/respaldo_drive.gs`): CSV y Excel de todas las tablas, manifiesto de huellas, fotos y audios nuevos; bitácora en la tabla `respaldos` y vista **Respaldo** en la página (solo administrador).
+- **Conexión automática**: la app se reconecta y envía lo pendiente apenas vuelve la red y muestra «Conectado · al día / N por enviar / Sin red».
+- **Actualización automática**: `android-release.yml` compila y firma el APK en GitHub y publica un Release; la app lo detecta, descarga, verifica el SHA-256 y abre el instalador (Android siempre pide confirmar).
+- **Nube**: ejecutar `supabase/ampliacion_v7_respaldo.sql`. Si la app 2.2.0 se instala antes, igual envía sus datos (reintenta sin las columnas nuevas).
+- Limitaciones: no se probó en un celular real (solo el cálculo del espectro y la huella en la JVM y la página en un navegador); la primera compilación en GitHub puede mostrar errores que Android Studio no ve en esta revisión; Android no permite instalar sin confirmación; los clips de audio pueden contener voces.
+
+---
+
+## v2.1.0 (app) · octubre · segundo plano y alertas del administrador
+
+- **Android**: la app puede seguir midiendo con la pantalla apagada o minimizada (servicio en primer plano con aviso fijo y botón «Detener»), compartir la ubicación en tiempo real aunque no esté midiendo, e indicar si el celular va fijo o en el cuerpo (cada medición queda marcada: en el cuerpo el micrófono tapado subestima el nivel).
+- **Alertas del administrador**: nueva sección «Alertas» en el tablero (solo administrador). Envío a todos, a un proyecto o a una persona; niveles informativa, advertencia y urgente; confirmación de recibida y leída por persona, al segundo. El celular las recibe en unos 5 s mientras la app esté abierta o trabajando en segundo plano (sin Firebase).
+- **Aviso automático**: un celular que está midiendo y supera 85 dB(A) genera el evento `ALERTA_VIVO` (máximo uno cada 5 min por celular) con sonido en el tablero.
+- **Nube**: ejecutar `supabase/ampliacion_v6_alertas.sql` ANTES de instalar la app 2.1.0 (columnas `compartiendo` y `posicion_celular`, tablas `alertas` y `alertas_lecturas`, funciones `enviar_alerta`, `mis_alertas`, `alerta_confirmar`). Si la app nueva se instala antes, igual envía sus datos (reintenta sin las columnas nuevas), pero sin alertas.
+- Limitaciones: no se probó en un celular real; solo Android; algunas marcas (Xiaomi, Huawei, Oppo, Samsung) cierran apps en segundo plano si no se quita el ahorro de batería; con la pantalla apagada no se toman fotos de evidencia.
+
 ## v5.0 · 8 de octubre · seguridad por proyecto, pronóstico por estación, mapas y diseño de la app
 
 **Por qué:** el pronóstico decía «datos insuficientes» en todos los puntos, algunas fotos llegaban sin rótulo, los mapas saltaban y se enredaban con muchos puntos, un lector podía ver todos los proyectos y la página no se parecía a la app.

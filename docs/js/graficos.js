@@ -168,7 +168,7 @@
           const top = y(Math.max(d0, d.valor)), base = y(d0), r = Math.min(4, grosor / 2);
           g.appendChild(sv("path", { d: `M${cx - grosor / 2},${base} V${top + r} Q${cx - grosor / 2},${top} ${cx - grosor / 2 + r},${top} H${cx + grosor / 2 - r} Q${cx + grosor / 2},${top} ${cx + grosor / 2},${top + r} V${base} Z`, fill: colorFn ? colorFn(d) : css("--serie-1") }));
         }
-        const mostrar = (e) => mostrarSug(e, [d.valor === null ? "Sin mediciones" : f1(d.valor) + " " + unidad, d.etiqueta, "Mediciones: " + (d.n ?? 0)]);
+        const mostrar = (e) => mostrarSug(e, [d.valor === null ? "Sin mediciones" : f1(d.valor) + " " + unidad, d.etiqueta, ...(d.lineas || ["Mediciones: " + (d.n ?? 0)])]);
         g.addEventListener("pointermove", mostrar); g.addEventListener("pointerleave", ocultarSug);
         g.addEventListener("focus", () => mostrar(aEvento(g))); g.addEventListener("blur", ocultarSug);
         s.appendChild(g);

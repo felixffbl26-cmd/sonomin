@@ -1,0 +1,56 @@
+name: Respaldo SONOMIN a Google Drive
+# Cada noche (02:30 hora de Peru) copia los datos de la nube a la carpeta "SONOMIN respaldo" de su Drive:
+# CSV y Excel de todas las tablas, manifiesto de huellas SHA-256, y las fotos y audios nuevos.
+# Tambien se puede lanzar a mano desde la pestana Actions > "Respaldo SONOMIN a Google Drive" > Run workflow.
+on:
+  schedule:
+    - cron: "30 7 * * *"
+  workflow_dispatch:
+    inputs:
+      sin_archivos:
+        description: "Solo datos (sin fotos ni audios)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: pip install requests openpyxl
+      - name: Comprobar secretos
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DRIVE_WEBHOOK_URL: ${{ secrets.DRIVE_WEBHOOK_URL }}
+          DRIVE_TOKEN: ${{ secrets.DRIVE_TOKEN }}
+        run: |
+          faltan=""
+          for v in SUPABASE_URL SUPABASE_SERVICE_KEY DRIVE_WEBHOOK_URL DRIVE_TOKEN; do
+            if [ -z "${!v}" ]; then faltan="$faltan $v"; fi
+          done
+          if [ -n "$faltan" ]; then
+            echo "::error title=Faltan secretos::Cree en Settings > Secrets and variables > Actions:$faltan (vea LEEME_RESPALDO.md)."
+            exit 1
+          fi
+      - name: Respaldar a Drive
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DRIVE_WEBHOOK_URL: ${{ secrets.DRIVE_WEBHOOK_URL }}
+          DRIVE_TOKEN: ${{ secrets.DRIVE_TOKEN }}
+          SIN_ARCHIVOS: ${{ github.event.inputs.sin_archivos }}
+        run: |
+          if [ "$SIN_ARCHIVOS" = "true" ]; then
+            python procesamiento/respaldo_drive.py --sin-archivos
+          else
+            python procesamiento/respaldo_drive.py
+          fi

@@ -156,10 +156,11 @@
     alertas: ["Alertas", "Avisos en tiempo real a los celulares y confirmación de lectura"],
     accesos: ["Accesos", "Cuentas, roles y proyectos asignados"],
     registro: ["Registro", "Auditoría: quién hizo qué y cuándo"],
+    respaldo: ["Respaldo", "Copia nocturna a Google Drive e integridad de los datos"],
   };
   const EN_BARRA = ["vivo", "mapa", "mediciones", "analisis"];
   function cambiarVista(v) {
-    if (!raiz.SON_VISTAS[v] || ((v === "accesos" || v === "registro" || v === "alertas") && S.rol !== "admin")) v = "vivo";
+    if (!raiz.SON_VISTAS[v] || ((v === "accesos" || v === "registro" || v === "alertas" || v === "respaldo") && S.rol !== "admin")) v = "vivo";
     S.vista = v;
     document.querySelectorAll(".pestana").forEach((p) => p.setAttribute("aria-selected", p.dataset.vista === v ? "true" : "false"));
     document.querySelectorAll(".vista").forEach((s) => { s.hidden = s.id !== "vista-" + v; });

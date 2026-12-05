@@ -66,6 +66,9 @@
     const grafSerie = el("div", { style: "margin-top:12px" });
     cuerpo.appendChild(el("h3", { style: "margin-top:14px", texto: "Nivel segundo a segundo" }));
     cuerpo.appendChild(grafSerie);
+    // espectro por tercios de octava, huella de integridad y audio (app 2.2); se cargan aparte
+    const cajaExtra = el("div", { style: "margin-top:6px" });
+    cuerpo.appendChild(cajaExtra);
     if (raiz.SON_S && raiz.SON_S.rol === "admin") cuerpo.appendChild(m.eliminada ? cajaEliminada(m) : cajaPapelera(m));
     raiz.SON_UI.dialogo(m.punto + (m.eliminada ? " · EN LA PAPELERA" : ""), cuerpo);
     let serie = m.serie;
@@ -76,6 +79,62 @@
         dominioY: [Math.floor((lo - 5) / 5) * 5, Math.ceil((hi + 5) / 5) * 5], tiempo: false, alto: 180, formatoX: (v) => v + " s",
         limites: [{ v: 85, etiqueta: "85", color: "#e74c3c" }] });
     } else grafSerie.appendChild(el("p", { class: "mudo", texto: "Esta medición no trae la serie de 1 s." }));
+    cargarExtras(m, cajaExtra);
+  }
+
+  // ------------------------------------------------- espectro, integridad y audio
+  const TEXTO_INTEGRIDAD = {
+    OK: ["Integridad verificada", "El SHA-256 recalculado coincide con el que calculó el celular al medir: el dato no cambió."],
+    DIFIERE: ["La huella NO coincide", "Los datos de esta medición cambiaron después de salir del celular. Revise la pestaña Registro."],
+    SIN_HUELLA: ["Sin huella", "Medición hecha con una versión anterior de la app (antes de la 2.2)."],
+  };
+
+  async function cargarExtras(m, caja) {
+    let f = null;
+    try { f = await D.detalleExtra(m.uuid); } catch (e) { return; }      // la base aun no tiene las columnas: no se muestra nada
+    if (!f) return;
+    const I = raiz.SON_INTEGRIDAD;
+    const esp = I.leerEspectro(f.espectro_tercios);
+    if (esp) {
+      caja.appendChild(el("h3", { style: "margin-top:14px", texto: "Espectro por tercios de octava (sin ponderar)" }));
+      const grafEsp = el("div", { style: "margin-top:6px" });
+      caja.appendChild(grafEsp);
+      const lo = Math.min(...esp), hi = Math.max(...esp);
+      raiz.SON_G.columnas(grafEsp, {
+        datos: esp.map((v, i) => ({ x: i, valor: v, etiqueta: I.CENTROS[i] + " Hz", lineas: ["Banda de tercio de octava"] })),
+        dominio: [Math.floor((lo - 3) / 10) * 10, Math.ceil((hi + 3) / 10) * 10], unidad: "dB", alto: 190,
+        colorFn: () => raiz.SON_G.css("--serie-1"), etiquetaX: (d) => I.etiquetaBanda(I.CENTROS[d.x]),
+      });
+      caja.appendChild(el("p", { class: "mudo", style: "font-size:12.5px;margin:4px 0 0", texto: "Eje horizontal: frecuencia central en Hz (31,5 Hz a 16 kHz). Niveles en dB sin ponderación A; sirven para ver qué frecuencias dominan y elegir la protección auditiva. Es una estimación por FFT, no un análisis de laboratorio." }));
+    }
+    if (f.audio_clip) {
+      caja.appendChild(el("h3", { style: "margin-top:14px", texto: "Clip de audio" }));
+      const cont = el("div", { class: "fila" });
+      const msg = el("span", { class: "mudo", style: "font-size:12.5px", texto: "Grabado al superar 85 dB(A), con consentimiento de los presentes. Se descarga solo al pulsar." });
+      const btn = el("button", { class: "boton sec", type: "button" }, "Cargar audio");
+      btn.addEventListener("click", async () => {
+        btn.disabled = true; btn.textContent = "Cargando…";
+        try {
+          const url = await D.urlAudio(f.audio_clip);
+          const a = el("audio", { controls: true, preload: "auto", src: url, style: "max-width:100%" });
+          cont.replaceChildren(a);
+        } catch (e) { btn.disabled = false; btn.textContent = "Cargar audio"; msg.textContent = "No se pudo abrir el audio: " + e.message; }
+      });
+      cont.appendChild(btn); cont.appendChild(msg);
+      caja.appendChild(cont);
+    }
+    if (f.huella_sha256 || f.espectro_tercios) {
+      let r;
+      try { r = await I.verificar(f); } catch (e) { r = null; }
+      if (r) {
+        const t = TEXTO_INTEGRIDAD[r.estado];
+        caja.appendChild(el("h3", { style: "margin-top:14px", texto: "Integridad del dato" }));
+        caja.appendChild(el("div", { class: "caja-aviso" + (r.estado === "DIFIERE" ? " grave" : r.estado === "OK" ? " info" : ""), texto: t[0] + ". " + t[1] }));
+        if (f.huella_sha256) caja.appendChild(el("div", { class: "formula", style: "word-break:break-all;margin-top:6px", texto: "SHA-256 " + f.huella_sha256 }));
+      }
+    } else {
+      caja.appendChild(el("p", { class: "mudo", style: "font-size:12.5px", texto: "Medición anterior a la app 2.2: no trae espectro, huella ni audio." }));
+    }
   }
   // ------------------------------------------------------------- papelera
   // Mover a la papelera: oculta la medicion de todos los calculos; pide motivo; se puede restaurar.

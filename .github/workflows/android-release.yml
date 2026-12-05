@@ -1,0 +1,108 @@
+name: Compilar y publicar la app Android
+# Compila y firma el APK y lo publica como "Release". La app instalada en los celulares lo detecta sola
+# (Mas > Respaldo, audio y actualizacion) y ofrece instalarlo. Se ejecuta al subir cambios en la carpeta android/
+# con un versionCode nuevo, o a mano desde Actions > Run workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version de la app
+        id: ver
+        run: |
+          VC=$(grep -E '^\s*versionCode\s*=' android/app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          VN=$(grep -E '^\s*versionName\s*=' android/app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "vc=$VC" >> "$GITHUB_OUTPUT"
+          echo "vn=$VN" >> "$GITHUB_OUTPUT"
+          echo "Version $VN (codigo $VC)"
+          if gh release view "app-$VC" >/dev/null 2>&1; then
+            echo "existe=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Sin cambios de version::Ya existe la version app-$VC. Suba versionCode en android/app/build.gradle.kts para publicar una nueva."
+          else
+            echo "existe=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Comprobar clave de firma
+        if: steps.ver.outputs.existe == 'false'
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error title=Falta KEYSTORE_B64::Cree el secreto KEYSTORE_B64 con PREPARAR_FIRMA.bat (vea LEEME_ACTUALIZACION.md). Sin la misma clave de firma, los celulares no podrian actualizar sin desinstalar."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v5
+        if: steps.ver.outputs.existe == 'false'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        if: steps.ver.outputs.existe == 'false'
+
+      - name: Instalar plataforma de Android
+        if: steps.ver.outputs.existe == 'false'
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.ver.outputs.existe == 'false'
+        with:
+          gradle-version: "8.5"
+
+      - name: Preparar firma
+        if: steps.ver.outputs.existe == 'false'
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/sonomin.keystore"
+          echo "SONOMIN_KEYSTORE=$RUNNER_TEMP/sonomin.keystore" >> "$GITHUB_ENV"
+          echo "SONOMIN_KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-android}" >> "$GITHUB_ENV"
+          echo "SONOMIN_KEY_ALIAS=${KEY_ALIAS:-androiddebugkey}" >> "$GITHUB_ENV"
+          echo "SONOMIN_KEY_PASSWORD=${KEY_PASSWORD:-android}" >> "$GITHUB_ENV"
+
+      - name: Compilar APK firmado
+        if: steps.ver.outputs.existe == 'false'
+        run: gradle -p android :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Comprobar firma y huella
+        if: steps.ver.outputs.existe == 'false'
+        id: apk
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          NOMBRE="sonomin-${{ steps.ver.outputs.vn }}.apk"
+          cp "$APK" "$NOMBRE"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$NOMBRE" | grep -E "SHA-256|Signer #1 certificate DN" || true
+          SHA=$(sha256sum "$NOMBRE" | cut -d' ' -f1)
+          echo "$SHA  $NOMBRE" > "$NOMBRE.sha256"
+          echo "nombre=$NOMBRE" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar la version
+        if: steps.ver.outputs.existe == 'false'
+        run: |
+          NOTAS="$(cat android/NOVEDADES.md 2>/dev/null || echo 'Nueva version de SONOMIN.')"
+          printf '%s\n\nsha256: %s\n' "$NOTAS" "${{ steps.apk.outputs.sha }}" > notas.txt
+          gh release create "app-${{ steps.ver.outputs.vc }}" \
+            "${{ steps.apk.outputs.nombre }}" "${{ steps.apk.outputs.nombre }}.sha256" \
+            --target "$GITHUB_SHA" \
+            --title "SONOMIN ${{ steps.ver.outputs.vn }}" \
+            --notes-file notas.txt

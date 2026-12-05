@@ -104,6 +104,57 @@
     return data ? data.serie_1s || "" : "";
   };
 
+  // ------------------------------------------------- espectro, huella, audio (app 2.2) y respaldo
+  function espectroDemo(f) {
+    let h = 0; for (const c of f.uuid) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const azar = () => { h = (h * 1664525 + 1013904223) >>> 0; return h / 4294967296; };
+    return raiz.SON_INTEGRIDAD.CENTROS.map((c, i) => (f.leq_dba - 6 + 9 * Math.exp(-Math.pow((i - 15) / 6, 2)) - Math.max(0, i - 20) * 1.8 + (azar() - 0.5) * 2.4).toFixed(1)).join("|");
+  }
+
+  /** Fila completa de una medicion con los campos de la app 2.2 (espectro, huella, audio); null si la base aun no los tiene. */
+  D.detalleExtra = async function (uuid) {
+    if (!enNube) {
+      const f = (D._demo || []).find((x) => x.uuid === uuid);
+      if (!f) return null;
+      const c = Object.assign({}, f);
+      c.espectro_tercios = espectroDemo(f);
+      c.huella_sha256 = await raiz.SON_INTEGRIDAD.huella(c);
+      if (f.leq_dba >= 70) c.audio_clip = "demo/" + uuid + ".wav";
+      return c;
+    }
+    const { data, error } = await D.cliente.from("mediciones").select("*").eq("uuid", uuid).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data;
+  };
+
+  D.urlAudio = async function (ruta) {
+    if (!enNube) {
+      // clip de demostracion: ruido de banda ancha de 3 s generado aqui mismo (WAV mono 16 bit)
+      const fs = 22050, n = fs * 3, b = new DataView(new ArrayBuffer(44 + n * 2));
+      const t = (o, s) => { for (let i = 0; i < s.length; i++) b.setUint8(o + i, s.charCodeAt(i)); };
+      t(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); t(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+      b.setUint32(24, fs, true); b.setUint32(28, fs * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); t(36, "data"); b.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, Math.round(((Math.random() - 0.5) * 0.35 + 0.25 * Math.sin(i * 0.12)) * 20000), true);
+      return URL.createObjectURL(new Blob([b.buffer], { type: "audio/wav" }));
+    }
+    const { data, error } = await D.cliente.storage.from("audios").createSignedUrl(ruta, 3600);
+    if (error || !data) throw new Error(error ? error.message : "No se pudo abrir el audio");
+    return data.signedUrl;
+  };
+
+  /** Bitacora de respaldos a Drive (solo administrador). Devuelve null si falta ejecutar el SQL v7. */
+  D.respaldos = async function () {
+    if (!enNube) {
+      const t = (d) => new Date(Date.now() - d * 86400000 - 3.6e6).toISOString();
+      return [0, 1, 2, 3, 4, 5].map((d, i) => ({ id: 6 - i, creado: t(d), destino: "DRIVE", estado: d === 3 ? "PARCIAL" : "OK", mediciones: 480 - d * 7, fotos: d === 0 ? 14 : 9, audios: d === 0 ? 1 : 0,
+        archivos_nuevos: 4 + (d === 0 ? 15 : 9), bytes: 18e6 - d * 2e6, huella_ok: 430 - d * 6, huella_difiere: 0, huella_sin: 50 - d, huella_global: "9f2c" + d + "e1b7a40c55d1e0f3a9c2b6d84170e5f3ab29c8d7e61f40a93b5c2d8e7f10a6" + d, carpeta: "https://drive.google.com/drive/folders/demo",
+        detalle: d === 3 ? "fotos/demo/a.jpg: no se pudo descargar" : "Respaldo completo" }));
+    }
+    const { data, error } = await D.cliente.from("respaldos").select("*").order("creado", { ascending: false }).limit(60);
+    if (error) { if (/respaldos|schema cache|does not exist/i.test(error.message)) return null; throw new Error(error.message); }
+    return data;
+  };
+
   D.cargarInformes = async function () {
     if (!enNube) return [];
     return exigir(await D.cliente.from("informes").select("*").order("creado", { ascending: false }).limit(50));
